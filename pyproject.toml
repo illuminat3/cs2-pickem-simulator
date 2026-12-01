@@ -39,6 +39,7 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E741"]  # w/l for wins/losses is clearer here
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

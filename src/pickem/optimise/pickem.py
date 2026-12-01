@@ -107,7 +107,7 @@ def optimise_swiss(
             free = [t for t in range(n) if t not in used]
             moves = []
             for k in range(3):
-                for i, t in enumerate(slots[k]):
+                for i in range(len(slots[k])):
                     for u in free:  # replace with an unpicked team
                         moves.append((k, i, u, None, None))
                     for k2 in range(k + 1, 3):  # swap between slots
