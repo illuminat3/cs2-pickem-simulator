@@ -14,7 +14,8 @@ You point it at an upcoming Major stage, leave it running for 2–3 hours, and i
 - for playoffs, each team's chance of reaching the semi-final, the final, and winning
 - a backtest report showing how the model would have done on previous Majors
 
-> Status: planning. See [PLAN.md](PLAN.md) for the implementation roadmap.
+> Status: implemented and tested on synthetic data; needs real data collected via HLTV AI.
+> See [PLAN.md](PLAN.md) for the design and the status of each step.
 
 ---
 
@@ -30,10 +31,10 @@ You point it at an upcoming Major stage, leave it running for 2–3 hours, and i
                                                  (recency-weighted)
 ```
 
-1. **Data collection**: match results, map scores and vetoes come from the Liquipedia API
-   (automated, cached). Player stats, roles and lineups come from HLTV's AI chat. The tool
-   writes the prompt files, you paste each one into HLTV AI and save the reply as a `.md`
-   file, and the tool checks the reply and loads it.
+1. **Data collection**: player scoreboards for every map, roles, lineups and map
+   stats come from HLTV's AI chat. The tool writes the prompt files, you paste each one
+   into HLTV AI and save the reply as a `.md` file, and the tool checks the reply and
+   loads it. Liquipedia's API can optionally add more match results.
 2. **Team rating (our own system)**: instead of one number per team, we rate a
    *specific matchup on a specific map*, using only data from before the match. There
    are three parts:
@@ -74,65 +75,101 @@ You point it at an upcoming Major stage, leave it running for 2–3 hours, and i
 
 ### What the 2–3 hours are spent on
 
-| Phase | Approx. time | What happens |
+| Phase | Share of budget | What happens |
 |---|---|---|
-| Data refresh | 5–20 min | Fetch any matches since the last run (cached) |
-| Hyperparameter tuning | 60–90 min | Optuna search scored by recency-weighted backtest |
-| Final training | ~5 min | Train on all data up to the stage start |
-| Simulation | 15–30 min | Millions of Swiss-stage simulations, with model uncertainty |
-| Pick optimisation | 10–20 min | Search over valid Pick'em sets |
+| Hyperparameter tuning | ~60% | Optuna search scored by the recency-weighted Majors backtest (resumable) |
+| Final training | ~1 min | Ensemble of 10 models on all data up to the stage start |
+| Simulation | rest | 1–5 million simulations, with model uncertainty |
+| Pick optimisation | ~1 min | Local search over valid pick sets for P(5+ correct) |
+| Backtest report | ~1 min | The final parameters replayed on every past Major stage |
 
-The time budget is configurable. A `--quick` mode skips tuning and finishes in minutes.
+`--budget` sets the total; `--quick` skips tuning (uses the last saved best parameters)
+and finishes in a few minutes.
 
 ---
 
 ## Installation
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/).
+Requires [uv](https://docs.astral.sh/uv/) (it installs Python 3.12 for you).
 
 ```bash
 git clone <this repo>
 cd cs2-pickem-simulator
 uv sync
+uv run pytest          # optional: run the test suite
+uv run pickem demo     # optional: full run on a synthetic world (~5 min)
 ```
 
 ## Usage
 
+### 1. Collect data with HLTV AI
+
+Player and match data come from HLTV's AI chat, relayed by hand. The tool writes the
+prompts, checks the answers and loads them.
+
 ```bash
-# 1. Pull / update historical data into the local cache
-uv run pickem data update            # Liquipedia: results, maps, vetoes
+# Every request one stage needs (per-team match stats for the last 5 tournaments,
+# plus batched 90-day player stats, map stats, roles and lineups):
+uv run pickem hltv stage-requests configs/stages/<major>-stage1.yaml
 
-# 1b. Player stats/roles/lineups come from HLTV AI, relayed by hand:
-uv run pickem hltv request player_stats --period 2026Q4   # writes data/hltv_ai/requests/NNNN_*.md
-#     paste the prompt into HLTV AI, save its reply to data/hltv_ai/responses/<same name>.md
-uv run pickem hltv status                                 # shows pending requests
-uv run pickem hltv ingest                                 # validates + loads responses
+# For each file in data/hltv_ai/requests/:
+#   paste it into HLTV AI, save the reply as data/hltv_ai/responses/<same name>.md
+uv run pickem hltv status     # what is still pending
+uv run pickem hltv ingest     # validate + load; rejected files say exactly what's wrong
 
-# 2. Describe the upcoming stage (teams + seeds) in a YAML file
-#    see configs/stages/example.yaml
+# After ingesting match stats: dates / LAN / tier for every event seen
+uv run pickem hltv events     # writes the request(s); paste, save, ingest as above
+```
 
-# 3. Full run (2–3 hours): tune, train, simulate, optimise
-#    The stage file's `scenario:` (swiss_early / swiss_final / playoffs) picks the format.
+If a reply is rejected (e.g. truncated, missing players, impossible numbers), fix or
+regenerate it and run `ingest` again. If the same team or player shows up under two
+names, link them: `uv run pickem data alias team "NaVi" "Natus Vincere"`.
+
+### 2. Past Majors (for validation and tuning)
+
+For each past CS2 Major stage, request its results and the data as of its start date:
+
+```bash
+uv run pickem hltv request stage_results --major "<Major name>" --stage "Stage 1" \
+    --scenario swiss_early --start-date YYYY-MM-DD
+# after ingesting, a stage file appears in configs/stages/history/; then:
+uv run pickem hltv stage-requests configs/stages/history/<that file>.yaml
+```
+
+Older Majors whose format differed (Stage 3 with Bo1 games, Bo3 grand final) use
+`--rules swiss_final_legacy` / `--rules playoffs_legacy`.
+
+### 3. Run
+
+```bash
+# Copy configs/stages/example.yaml, fill in teams, seeds and (ideally) current players.
+# `scenario:` picks the format: swiss_early (Stage 1/2), swiss_final (Stage 3), playoffs.
 uv run pickem run configs/stages/<major>-stage1.yaml --budget 3h
 uv run pickem run configs/stages/<major>-stage3.yaml --budget 3h
 uv run pickem run configs/stages/<major>-playoffs.yaml --budget 3h
 
-# Quick run without tuning (uses last saved best params)
-uv run pickem run configs/stages/<major>-stage1.yaml --quick
-
-# Backtest only: how would the model have done on past Majors?
-uv run pickem backtest
+uv run pickem run configs/stages/<major>-stage1.yaml --quick   # no tuning, minutes
+uv run pickem backtest                                          # backtest report only
 ```
 
 After a run, results are written to `results/<stage>/<timestamp>/`:
 
-- `report.md`: probability table and recommended picks
+- `report.md`: the recommended picks, their chance of 5+ correct, alternatives,
+  every team's probabilities, team profiles and what the model weighs
 - `team_probabilities.csv`: P(3-0), P(advance), P(0-3) per team (Swiss) or
   P(semi), P(final), P(win) per team (playoffs)
-- `picks.json`: the recommended pick set and its chance of reaching the threshold
-- `backtest.md`: validation metrics for the model that was used
+- `picks.json`: the top pick sets with their chance of reaching the threshold
+- `backtest.md`: how the same model would have done on past Majors, against plain Elo
+- `probabilities.npz`, `run.log`
 
-Between stages, add the newly qualified teams to a new stage file and run again.
+Between stages, put the newly qualified teams in a new stage file and run again.
+Manual adjustments (stand-in, illness): `rating_nudge` per team in the stage file.
+
+### Optional: Liquipedia
+
+`uv run pickem data update` adds match results and event tiers from Liquipedia's API.
+It needs a key from https://api.liquipedia.net in `LIQUIPEDIA_API_KEY`, and a descriptive
+`PICKEM_USER_AGENT`. It's optional: HLTV AI data alone is enough.
 
 ## Limitations
 
@@ -146,4 +183,4 @@ Between stages, add the newly qualified teams to a new stage file and run again.
 
 ## Project layout
 
-See [PLAN.md](PLAN.md) for the planned structure and implementation steps.
+See [PLAN.md](PLAN.md) for the code layout, the design of each step and its status.

@@ -4,13 +4,54 @@ Build in order. Each step ends with something runnable and testable. Every step 
 **Decisions** to settle before implementing it. As decisions are made, record them under
 that step as `Decided: ...`.
 
+## Status (2026-12-01)
+
+All steps are implemented and tested on a synthetic world (`uv run pickem demo`). What
+remains is **collecting the real data** through HLTV AI (Step 1 workflow) for the past
+CS2 Majors and the upcoming stage, then a full run.
+
+| Step | Status |
+|---|---|
+| 0 Scaffold | done |
+| 1 Data collection | done: HLTV AI request/ingest/validation, DuckDB, optional Liquipedia adapter (untested against the live API, needs a key) |
+| 2 Rating system | done: all three components |
+| 3 Features | done, with a no-leakage test |
+| 4 Match model | done: logistic ensemble + LightGBM challenger, temperature calibration, veto → Bo1/Bo3/Bo5 |
+| 5 Simulators | done: `swiss_early`, `swiss_final`, `playoffs`; pairing logic checked against the Valve rulebook |
+| 6 Optimiser | done |
+| 7 Backtest | done (vs plain Elo) |
+| 8 Tuning | done (Optuna, resumable, state stored next to the database) |
+| 9 End-to-end run | done (`pickem run`, `pickem demo`) |
+
+### Changes from the original plan, made during implementation
+- **No `team_style` request.** Playstyle vectors are derived from `match_player_stats`
+  (aggression = opening duels per round, opening success, AWP kill share). This saves
+  requests and gives style vectors for *every* opponent, not just stage participants.
+  Pace and CT/T bias can be added if HLTV AI provides them reliably.
+- **New request kinds:** `stage_results` (past stage seeds and results; writes a history
+  stage file) and `events` (dates, LAN, Major, tier for every event seen).
+- **Liquipedia is optional.** HLTV AI data alone drives the pipeline; vetoes are modelled
+  from `team_map_stats` pick/ban rates (or map strengths when those are missing), so
+  no veto table is needed.
+- **pandas** instead of polars (simpler with DuckDB/scikit-learn).
+- **Recency inside the window** uses a half-life in days (tuned), not in tournaments,
+  because the map-strength fit is joint across all teams.
+- **Rulebook check:** Valve's Major Supplemental Rulebook confirms round 1 pairing
+  (1v9 …), highest-vs-lowest-available pairing for rounds 2–3, the 15-row priority
+  table for groups of 6, Difficulty = sum of opponents' (wins − losses), and the
+  playoff bracket 1v8, 4v5 | 2v7, 3v6. The rulebook text still describes Stage 3 as
+  Bo1 except deciding matches and an all-Bo3 playoff. The current format (all-Bo3
+  Stage 3, Bo5 final) is the default; `swiss_final_legacy` / `playoffs_legacy` cover
+  older Majors. The pairing-replay check runs automatically whenever a past stage is
+  loaded for the backtest.
+
 ## Tech stack
 
 | Concern | Choice | Why |
 |---|---|---|
 | Language | Python 3.12 | Best ML ecosystem; one language end to end |
 | Env / packaging | uv | Fast, reproducible lockfile |
-| Data frames | polars (pandas where libraries need it) | Fast and strictly typed |
+| Data frames | pandas | Works directly with DuckDB and scikit-learn |
 | Storage | DuckDB file + raw HTML/JSON cache | Single-file analytical DB, SQL for features |
 | Match model | LightGBM (+ logistic baseline) | Strong on tabular data, fast, handles missing values |
 | Calibration | scikit-learn isotonic / Platt | Probabilities must be honest for simulation |
@@ -20,48 +61,37 @@ that step as `Decided: ...`.
 | Config | YAML + pydantic | Validated stage/rule definitions |
 | Tests | pytest | Mainly for the Swiss engine and leakage checks |
 
-## Target layout
+## Layout
 
 ```
 src/pickem/
-  cli.py
-  config.py            # pydantic models for stage + run config
+  cli.py                 # pickem data | hltv | run | backtest | demo
+  config.py              # pydantic: scenario rules + stage files
+  pipeline.py            # end-to-end run and report (Step 9)
+  tune.py                # Optuna tuning (Step 8)
   data/
+    db.py                # DuckDB schema, name normalisation, aliases
+    synthetic.py         # synthetic world for tests/demo
     sources/
-      liquipedia.py    # automated API adapter
-      hltv_ai/         # prompt templates, CSV schemas, ingest + validation
-    cache.py           # raw response cache
-    db.py              # DuckDB schema + loaders
-  features/
-    ratings/
-      map_strength.py  # component 1
-      matchup.py       # component 2: player vs playstyle
-      form.py          # component 3: form, trend, big-stage factor
-      combine.py       # learned weights
-      elo.py           # yardstick baseline only
-    team_form.py
-    players.py
-    roles.py
-    maps.py
-    build.py           # point-in-time feature matrix
+      liquipedia.py      # optional LPDB adapter
+      hltv_ai/           # schemas, prompt generator, ingest + validation
+  features/state.py      # rating components + matchup features (Steps 2-3)
   model/
-    train.py
-    calibrate.py
-    series.py          # map probs + veto -> Bo1/Bo3 probs
+    train.py             # logistic ensemble / LightGBM, calibration (Step 4)
+    series.py            # veto sampling, Bo-N series probability
+    predict.py           # P[member, i, j, format] for a stage
+    elo.py               # yardstick baseline
   sim/
-    engine.py          # shared: prob matrix, ensemble draws, run loop
-    swiss.py           # swiss_early + swiss_final (Numba)
-    playoffs.py        # 8-team single-elim bracket
-  optimise/
-    pickem.py          # search for best pick set
-  backtest/
-    runner.py
-    metrics.py
+    swiss.py             # Numba Swiss engine (swiss_early, swiss_final)
+    playoffs.py          # Numba 8-team bracket
+    replay.py            # step-by-step runner: replay checks, standings
+  optimise/pickem.py     # Swiss + bracket pick optimisers (Step 6)
+  backtest/runner.py     # Majors backtest + report (Step 7)
 configs/
-  rules/               # swiss_early.yaml, swiss_final.yaml, playoffs.yaml
-  stages/              # upcoming / historical stage definitions
-data/                  # gitignored: cache + duckdb
-results/               # gitignored: run outputs
+  rules/                 # swiss_early, swiss_final, playoffs (+ *_legacy)
+  stages/                # example.yaml, history/ (past stages with results)
+data/                    # gitignored: duckdb, hltv_ai requests/responses, tuning state
+results/                 # gitignored: run outputs
 tests/
 ```
 
