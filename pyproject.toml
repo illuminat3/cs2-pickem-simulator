@@ -11,6 +11,7 @@ dependencies = [
     "numba>=0.60",
     "numpy>=2.0",
     "optuna>=4.0",
+    "pandas>=3.1.2",
     "polars>=1.10",
     "pyarrow>=17",
     "pydantic>=2.9",
@@ -39,7 +40,12 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
-ignore = ["E741"]  # w/l for wins/losses is clearer here
+ignore = [
+    "E741",   # w/l for wins/losses is clearer here
+    "B905",   # zip strictness: lengths are guaranteed by construction
+    "B008",   # typer.Option defaults are idiomatic
+    "SIM115", # long-lived run log handle
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -114,3 +114,22 @@ def test_playoffs_uses_final_format():
     res = simulate_playoffs(P, rules, list(range(1, 9)), n_sims=2_000)
     assert res.p_final()[0] == 1.0
     assert res.p_win()[0] == 0.0
+
+
+def test_replay_runner_matches_structure_and_check(early):
+    from pickem.sim.replay import replay_check, run_swiss
+
+    rng = np.random.default_rng(5)
+    run = run_swiss(16, early.swiss, lambda a, b, bo, r: a if rng.random() < 0.5 else b)
+    assert (run.wins == 3).sum() == 8
+    # Replaying its own record must reproduce every pairing.
+    names = [f"T{i}" for i in range(16)]
+    results = [[names[m.a], names[m.b], names[m.winner]] for m in run.matches]
+    assert replay_check(names, results, early.swiss).ok
+    # A record from a different pairing rule must be flagged.
+    from pickem.config import SwissRules
+    fold = SwissRules(**{**early.swiss.model_dump(), "round1_pairing": "fold"})
+    assert not replay_check(names, results, fold).ok
+    # Deciding matches are Bo3 in Stage 1/2.
+    for m in run.matches:
+        assert m.best_of == early.swiss.best_of(0, 0) or m.round >= 3

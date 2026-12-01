@@ -213,22 +213,45 @@ def run(
     quick: bool = typer.Option(False, help="skip tuning; use saved best params"),
     sims: int = typer.Option(None, help="override number of simulations"),
     seed: int = typer.Option(0),
+    db_path: str = typer.Option(None, "--db", help="database file (default data/pickem.duckdb)"),
+    history: Path = typer.Option(None, help="past stage files (default configs/stages/history)"),
 ):
     """Tune, train, simulate and optimise picks for a stage."""
     from pickem.pipeline import run_stage
 
-    out = run_stage(stage_file, budget=budget, quick=quick, n_sims=sims, seed=seed)
+    out = run_stage(stage_file, budget=budget, quick=quick, n_sims=sims, seed=seed,
+                    db_path=db_path, history_dir=history)
     typer.echo(f"results written to {out}")
 
 
 @app.command("backtest")
 def backtest(
     sims: int = typer.Option(100_000, help="simulations per historical stage"),
+    db_path: str = typer.Option(None, "--db"),
+    history: Path = typer.Option(None, help="past stage files (default configs/stages/history)"),
 ):
-    """Replay every past Major stage in configs/stages/history/ as if it were upcoming."""
-    from pickem.backtest.runner import run_backtest_report
+    """Replay every past Major stage as if it were upcoming, using saved best params."""
+    from pickem.backtest.runner import HISTORY_DIR, run_backtest_report
 
-    typer.echo(f"report written to {run_backtest_report(n_sims=sims)}")
+    path = run_backtest_report(n_sims=sims, db_path=db_path, stages_dir=history or HISTORY_DIR)
+    typer.echo(f"report written to {path}")
+
+
+@app.command("demo")
+def demo(
+    budget: str = typer.Option("5m", help="time budget for the demo run"),
+    seed: int = typer.Option(0),
+):
+    """Generate a synthetic CS2 world (data/synthetic/) and run the full pipeline on it."""
+    from pickem.config import DATA_DIR
+    from pickem.data.synthetic import generate
+    from pickem.pipeline import run_stage
+
+    base = DATA_DIR / "synthetic"
+    typer.echo(generate(base / "pickem.duckdb", base / "stages", seed=seed))
+    out = run_stage(base / "upcoming.yaml", budget=budget, db_path=str(base / "pickem.duckdb"),
+                    history_dir=base / "stages", seed=seed)
+    typer.echo(f"demo results in {out}")
 
 
 if __name__ == "__main__":
