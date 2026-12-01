@@ -1,0 +1,10 @@
+# Playoffs: 8-team single elimination. QF/SF Bo3, grand final Bo5.
+scenario: playoffs
+# Active Duty map pool. VERIFY before each Major; a stage file can override it.
+map_pool: [Ancient, Anubis, Dust2, Inferno, Mirage, Nuke, Train]
+playoffs:
+  n_teams: 8
+  best_of: [3, 3, 5]
+  # Bracket Pick'em scoring: points per correct pick in QF, SF, Final, and the reward
+  # threshold. PLACEHOLDER: confirm the current Major playoff Pick'em rules.
+  pickem: {points: [1, 1, 1], threshold: 5}

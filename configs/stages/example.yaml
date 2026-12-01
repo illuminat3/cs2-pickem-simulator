@@ -1,0 +1,28 @@
+# Example stage file. Copy it, fill in the real teams and seeds, then:
+#   uv run pickem run configs/stages/<your-file>.yaml --budget 3h
+name: Example Major Stage 1
+major: Example Major
+scenario: swiss_early        # swiss_early (Stage 1/2) | swiss_final (Stage 3) | playoffs
+start_date: 2026-12-10       # features only use data from before this date
+big_event: true              # applies the big-stage factor
+lan: true
+# map_pool: [...]            # optional override of the rules file
+teams:
+  # seed 1..16 (Valve seeding). players: current five as named on HLTV.
+  # rating_nudge: optional manual adjustment (logit units per map, e.g. -0.3 for a stand-in)
+  - {name: Team A, seed: 1, players: [a1, a2, a3, a4, a5]}
+  - {name: Team B, seed: 2}
+  - {name: Team C, seed: 3}
+  - {name: Team D, seed: 4}
+  - {name: Team E, seed: 5}
+  - {name: Team F, seed: 6}
+  - {name: Team G, seed: 7}
+  - {name: Team H, seed: 8}
+  - {name: Team I, seed: 9}
+  - {name: Team J, seed: 10}
+  - {name: Team K, seed: 11}
+  - {name: Team L, seed: 12}
+  - {name: Team M, seed: 13}
+  - {name: Team N, seed: 14}
+  - {name: Team O, seed: 15}
+  - {name: Team P, seed: 16, rating_nudge: -0.2}
