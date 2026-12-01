@@ -1,7 +1,7 @@
 # Playoffs: 8-team single elimination. QF/SF Bo3, grand final Bo5.
 scenario: playoffs
-# Active Duty map pool. VERIFY before each Major; a stage file can override it.
-map_pool: [Ancient, Anubis, Dust2, Inferno, Mirage, Nuke, Train]
+# Active Duty map pool (Dec 2026). Update when Valve changes it; a stage file can override.
+map_pool: [Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke]
 playoffs:
   n_teams: 8
   best_of: [3, 3, 5]

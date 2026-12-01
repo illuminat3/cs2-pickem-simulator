@@ -1,7 +1,7 @@
 # Stage 3: 16-team Swiss. Every match is Bo3.
 scenario: swiss_final
-# Active Duty map pool. VERIFY before each Major; a stage file can override it.
-map_pool: [Ancient, Anubis, Dust2, Inferno, Mirage, Nuke, Train]
+# Active Duty map pool (Dec 2026). Update when Valve changes it; a stage file can override.
+map_pool: [Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke]
 swiss:
   n_teams: 16
   wins_to_advance: 3

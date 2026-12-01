@@ -1,8 +1,8 @@
 # Older-Major Stage 3 (rulebook text): Bo1, with Bo3 for advancement/elimination.
 # Use with `rules: swiss_final_legacy` in a past stage file if that Major used this format.
 scenario: swiss_final
-# Active Duty map pool. VERIFY before each Major; a stage file can override it.
-map_pool: [Ancient, Anubis, Dust2, Inferno, Mirage, Nuke, Train]
+# Active Duty map pool (Dec 2026). Update when Valve changes it; a stage file can override.
+map_pool: [Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke]
 swiss:
   n_teams: 16
   wins_to_advance: 3

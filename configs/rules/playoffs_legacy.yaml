@@ -1,8 +1,8 @@
 # Older-Major playoffs (rulebook text): every match Bo3, including the final.
 # Use with `rules: playoffs_legacy` in a past stage file if that Major used this format.
 scenario: playoffs
-# Active Duty map pool. VERIFY before each Major; a stage file can override it.
-map_pool: [Ancient, Anubis, Dust2, Inferno, Mirage, Nuke, Train]
+# Active Duty map pool (Dec 2026). Update when Valve changes it; a stage file can override.
+map_pool: [Ancient, Anubis, Cache, Dust2, Inferno, Mirage, Nuke]
 playoffs:
   n_teams: 8
   best_of: [3, 3, 3]
