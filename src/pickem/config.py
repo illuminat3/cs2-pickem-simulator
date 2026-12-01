@@ -16,6 +16,9 @@ DATA_DIR = REPO_ROOT / "data"
 RESULTS_DIR = REPO_ROOT / "results"
 
 
+DEFAULT_BRACKET = [1, 8, 4, 5, 2, 7, 3, 6]
+
+
 class Scenario(StrEnum):
     SWISS_EARLY = "swiss_early"  # Stage 1 & 2
     SWISS_FINAL = "swiss_final"  # Stage 3
@@ -95,7 +98,11 @@ class StageConfig(BaseModel):
     lan: bool = True
     teams: list[TeamEntry]
     # Playoffs: bracket order as seeds, QF1 = first two, QF2 = next two, ...
+    # Default is the rulebook bracket: A = 1v8, 4v5; B = 2v7, 3v6.
     bracket: list[int] | None = None
+    # Use a different rules file (e.g. an older Major's format) instead of the
+    # scenario default; a name under configs/rules/ without .yaml.
+    rules: str | None = None
     map_pool: list[str] | None = None  # overrides the rules file
     # Past stage only: actual results for backtesting, as [team_a, team_b, winner].
     results: list[list[str]] | None = None
@@ -106,7 +113,7 @@ class StageConfig(BaseModel):
         if seeds != list(range(1, len(self.teams) + 1)):
             raise ValueError(f"seeds must be 1..{len(self.teams)}, got {seeds}")
         if self.scenario == Scenario.PLAYOFFS:
-            order = self.bracket or list(range(1, len(self.teams) + 1))
+            order = self.bracket or DEFAULT_BRACKET[: len(self.teams)]
             if sorted(order) != seeds:
                 raise ValueError("bracket must list every seed once")
             self.bracket = order
@@ -116,9 +123,19 @@ class StageConfig(BaseModel):
         return sorted(self.teams, key=lambda t: t.seed)
 
 
-def load_rules(scenario: Scenario | str) -> Rules:
-    path = RULES_DIR / f"{Scenario(scenario).value}.yaml"
-    return Rules.model_validate(yaml.safe_load(path.read_text()))
+def load_rules(scenario: Scenario | str, name: str | None = None) -> Rules:
+    path = RULES_DIR / f"{name or Scenario(scenario).value}.yaml"
+    rules = Rules.model_validate(yaml.safe_load(path.read_text()))
+    if rules.scenario != Scenario(scenario):
+        raise ValueError(f"{path.name} is for {rules.scenario}, not {scenario}")
+    return rules
+
+
+def stage_rules(stage: StageConfig) -> Rules:
+    rules = load_rules(stage.scenario, stage.rules)
+    if stage.map_pool:
+        rules.map_pool = stage.map_pool
+    return rules
 
 
 def load_stage(path: Path | str) -> StageConfig:

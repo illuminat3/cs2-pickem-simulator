@@ -10,9 +10,9 @@ swiss:
   all_bo3: false
   bo3_deciding: true
   pickem: {three_zero: 2, advance: 6, zero_three: 2, threshold: 5}
-  # Pairing priority for record groups of 6 (positions after sorting by Buchholz,
-  # then seed). First option without a rematch is used.
-  # VERIFY against the Swiss replay tests once past Major results are loaded.
+  # Major rulebook pairing priority for record groups of 6 (rounds 4-5), positions after
+  # sorting by W-L, Difficulty (Buchholz), initial seed. Top-most row without a rematch
+  # is used. Other groups: highest seed vs lowest available seed, no rematch.
   priority_table_6:
     - [[1, 6], [2, 5], [3, 4]]
     - [[1, 6], [2, 4], [3, 5]]
